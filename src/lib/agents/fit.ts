@@ -1,5 +1,6 @@
 import { hasLLM } from "../env";
 import { runAgent, type AgentTool } from "../agentLoop";
+import { providerLabel } from "../env";
 import { FIT } from "../prompts";
 import { CHALLENGE_MAP, PRODUCTS, CASE_STUDIES, DOMAINS, bestCase, casesForProduct, productById } from "../kb";
 import { enforceFits } from "../guardrails";
@@ -89,7 +90,7 @@ export async function runFit(o: Opportunity): Promise<{ fits: Fit[]; note: strin
       const { kept, blocked } = enforceFits((out.fits || []).map((f) => ({ ...f, caseStudyId: f.caseStudyId && seenCases.has(f.caseStudyId) ? f.caseStudyId : undefined, evidenceUrl: challenges.find((c) => c.id === f.challengeId)?.sourceUrl })), retrieved);
       trace.push({ at: new Date().toISOString(), kind: "guardrail", tool: "product-name check", summary: blocked.length ? `Blocked products not retrieved from the catalogue: ${blocked.join(", ")}` : `Passed: all ${kept.length} products came from retrieved catalogue cards` });
       const fits = dedupe(kept).slice(0, 4).map((f) => finalize(f, challenges));
-      if (fits.length) return { fits, note: out.note || "", engine: `Technical fit agent (Claude tool-use loop, ${calls}/${MAX_RETRIEVALS} retrievals) + product-name check`, trace };
+      if (fits.length) return { fits, note: out.note || "", engine: `Technical fit agent (${providerLabel()} tool-use loop, ${calls}/${MAX_RETRIEVALS} retrievals) + product-name check`, trace };
     } catch (e) { console.error("fit agent failed, using rules", e); }
   }
 

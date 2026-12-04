@@ -6,7 +6,7 @@ export interface Hit { title: string; url: string; content: string; date?: strin
 export async function webSearch(query: string, opts: { max?: number; news?: boolean; days?: number } = {}): Promise<Hit[]> {
   const max = opts.max ?? 5;
   if (env.tavilyKey) {
-    const res = await fetch("https://api.tavily.com/search", {
+    const res = await fetch(`${process.env.TAVILY_BASE_URL || "https://api.tavily.com"}/search`, {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ api_key: env.tavilyKey, query, max_results: max, search_depth: "basic",
         topic: opts.news ? "news" : "general", ...(opts.news && opts.days ? { days: opts.days } : {}) }),
@@ -18,7 +18,7 @@ export async function webSearch(query: string, opts: { max?: number; news?: bool
       title: r.title, url: r.url, content: (r.content || "").slice(0, 900), date: r.published_date, query,
     }));
   }
-  if (env.anthropicKey) {
+  if (env.provider === "anthropic") {
     const r = await claudeWebSearch(query, max);
     return r.map((h) => ({ title: h.title, url: h.url, content: h.snippet, date: h.date, query }));
   }

@@ -1,4 +1,4 @@
-import { env, hasLLM } from "../env";
+import { env, hasLLM, hasSearch, providerLabel } from "../env";
 import { runAgent, type AgentTool } from "../agentLoop";
 import { fetchPage, webSearch } from "../search";
 import { fixtureFor } from "../fixtures";
@@ -20,6 +20,8 @@ export async function runResearch(input: Input, progress: Progress): Promise<Res
     if (fx) return { ...fx, trace: [{ at: now(), kind: "info", summary: "Demo mode: no agent run. Pre-verified demonstration dataset loaded." }] };
     throw new Error("Live research needs ANTHROPIC_API_KEY (and optionally TAVILY_API_KEY). Without keys, demo research is available for 'Tata Motors' and 'Renesas'.");
   }
+
+  if (!hasSearch()) throw new Error("Live research with Grok or Groq needs a web-search key: add TAVILY_API_KEY (free at tavily.com) and redeploy.");
 
   // Source registry: every page the agent sees gets a stable id it must cite.
   const sources: (Source & { id: string })[] = [];
@@ -84,7 +86,7 @@ export async function runResearch(input: Input, progress: Progress): Promise<Res
         domain: DOMAINS.includes(ch.domain as never) ? ch.domain : "systems/digital twin", certainty, selected: certainty !== "hypothesis" || i < 3 }; }),
     signals: (raw.signals || []).map((g) => { const s = pick(g.source); return { type: g.type, title: g.title, date: g.date || s?.date, explanation: g.explanation, sourceUrl: s?.url }; }).filter((g) => g.sourceUrl),
     sources: sources.map(({ title, url, date }) => ({ title, url, date })),
-    provenance: "live", engine: `Research agent (Claude tool-use loop, ${calls}/${MAX_CALLS} calls, ${env.tavilyKey ? "Tavily" : "Claude web search"})`,
+    provenance: "live", engine: `Research agent (${providerLabel()} ${env.model} tool-use loop, ${calls}/${MAX_CALLS} calls, ${env.tavilyKey ? "Tavily" : "Claude web search"})`,
     generatedAt: now(), notes: raw.notes || [], trace, promptVersion: RESEARCH.version,
   };
 }

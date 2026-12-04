@@ -75,7 +75,15 @@ npm run dev                     # http://localhost:3000
 
 Without keys, PitchPilot runs in a **clearly labelled demo mode**: local demo login, file store in `.data/`, demonstration research datasets (real, sourced facts) for **Tata Motors** and **Renesas**, rule-based technical fit, template emails/slides. Any other company returns a clear “needs API key” message.
 
-Add `ANTHROPIC_API_KEY` to enable live research on **any** company (Claude’s web search is used if `TAVILY_API_KEY` is absent) and all AI agents.
+Add **one** AI key to enable live research on **any** company and all AI agents:
+
+| Provider | Env var | Default model | Web search |
+|---|---|---|---|
+| Anthropic Claude | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` | built in, or `TAVILY_API_KEY` |
+| xAI Grok (`xai-…` key) | `XAI_API_KEY` | `grok-4.7` | needs `TAVILY_API_KEY` |
+| Groq (`gsk_…` key) | `GROQ_API_KEY` | `openai/gpt-oss-120b` | needs `TAVILY_API_KEY` |
+
+If several are set, Claude is used first, then Grok, then Groq. Override the model with `ANTHROPIC_MODEL`, `XAI_MODEL` or `GROQ_MODEL`.
 
 ### Demo scenarios (PRD §16)
 1. **Tata Motors — New Prospect** → battery thermal (Fluent), electro-thermal system models (Twin Builder), crash safety (LS-DYNA), electronics cooling (Icepak, low confidence, unselected).
@@ -105,7 +113,7 @@ Agent routes declare `maxDuration` up to 300 s (Vercel Pro allows this; on Hobby
 
 | Integration | Status |
 |---|---|
-| Claude agents (research, fit, personas, email, slides, assistant) | ✅ Implemented — needs `ANTHROPIC_API_KEY` |
+| AI agents (research, fit, personas, email, slides, assistant) | ✅ Implemented — needs `ANTHROPIC_API_KEY`, `XAI_API_KEY` or `GROQ_API_KEY` |
 | Web search | ✅ Tavily (`TAVILY_API_KEY`) or Claude server-side web search |
 | Google login + Postgres + RLS | ✅ Implemented — needs Supabase + Google credentials |
 | Gmail drafts / confirmed send | ✅ Implemented — needs Google OAuth with Gmail scopes; success shown only after the Gmail API confirms |

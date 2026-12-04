@@ -1,4 +1,4 @@
-import { env, hasLLM } from "../env";
+import { env, hasLLM, hasSearch, providerLabel } from "../env";
 import { claudeJSON, claudeText } from "../llm";
 import { webSearch } from "../search";
 import { caseById, productById, PRODUCTS, CASE_STUDIES } from "../kb";
@@ -37,7 +37,7 @@ export async function runPersonas(o: Opportunity): Promise<{ personas: Persona[]
         PERSONA.system,
         `${factsBlock(o)}\nTypical buyer roles from product cards: ${buyers.join(", ")}\nReturn {"personas":[{"role":"","level":"executive|director|technical","department":"","focus":"","whyRelevant":"","angle":""}]}`, 1500);
       personas = out.personas.slice(0, 4).map((p) => ({ ...p, id: uid("p_"), verified: false, selected: true }));
-      engine = "Claude persona step";
+      engine = `${providerLabel()} persona step`;
     } catch (e) { console.error(e); }
   }
   if (!personas.length) {
@@ -50,7 +50,7 @@ export async function runPersonas(o: Opportunity): Promise<{ personas: Persona[]
       : [pick("executive", "Chief Technology Officer", "Engineering"), pick("director", "Head of CAE", "Simulation / CAE"), pick("technical", buyers.find((b) => /thermal|battery|crash/i.test(b)) || "Thermal Engineering Manager", "Vehicle engineering")];
   }
   // Public professional discovery (roles only unless a source explicitly names the person)
-  if (hasLLM() && (env.tavilyKey || env.anthropicKey)) {
+  if (hasLLM() && hasSearch()) {
     try {
       const hits = await webSearch(`"${o.research!.overview.name}" ${personas.map((p) => p.role).slice(0, 2).join(" OR ")} appointed OR head`, { max: 5 });
       if (hits.length) {
@@ -83,7 +83,7 @@ export async function runEmail(o: Opportunity, persona: Persona, opts: { tone?: 
       try {
         const out = await claudeJSON<{ subject: string; body: string }>(EMAIL.system, prompt + (attempt ? "\nYOUR PREVIOUS DRAFT MENTIONED UNAPPROVED PRODUCTS. Remove them." : ""), 1200);
         if (!unapprovedMentions(out.subject + out.body, productIds).length)
-          return { ...out, productIds, caseStudyId: cs?.id, tone, updatedAt: now(), engine: "Claude content step" };
+          return { ...out, productIds, caseStudyId: cs?.id, tone, updatedAt: now(), engine: `${providerLabel()} content step` };
       } catch (e) { console.error(e); break; }
     }
   }
@@ -122,7 +122,7 @@ export async function runSlides(o: Opportunity, d: Pick<Deck, "productIds" | "pe
         SLIDES.system,
         `${factsBlock(o)}\nProducts in deck: ${productIds.map((id) => productById(id)!.name).join(", ")}\nAudience: ${persona?.role || "engineering leadership"} (${persona?.level || "director"})\nObjective: ${d.objective}\nTone: ${d.tone}\nSlides: ${d.count}. Default structure: 1 Understanding Your Business, 2 The Engineering Challenge, 3 Our Proposed Solution, 4 Customer Proof, 5 Business Value and Next Steps.\n${d.instructions ? `Extra instructions: ${d.instructions}\n` : ""}${onlyIndex !== undefined ? `Regenerate ONLY slide ${onlyIndex + 1} ("${existing[onlyIndex]?.title}") — return an array with exactly one slide.\n` : ""}${GUARD}\nReturn {"slides":[{"title":"","bullets":[""],"notes":""}]}`, 3000);
       const txt = JSON.stringify(out);
-      if (!unapprovedMentions(txt, productIds).length) { slides = out.slides.map((s) => ({ ...s, id: uid("s_") })); engine = "Claude content step"; }
+      if (!unapprovedMentions(txt, productIds).length) { slides = out.slides.map((s) => ({ ...s, id: uid("s_") })); engine = `${providerLabel()} content step`; }
     } catch (e) { console.error(e); }
   }
   if (!slides) slides = templateSlides(o, productIds, d.count);
@@ -156,9 +156,9 @@ export async function runAssistant(o: Opportunity, question: string): Promise<st
   const q = question.toLowerCase();
   const fit = o.fits.find((f) => q.includes(productById(f.productId)!.name.toLowerCase().replace(/^(ansys|synopsys) /, "")));
   if (fit) { const p = productById(fit.productId)!; const cs = caseById(fit.caseStudyId);
-    return `**${p.name}** is recommended for “${fit.challenge}”.\n\nWhy: ${fit.why}\nEvidence: ${fit.evidence}${fit.evidenceUrl ? ` (${fit.evidenceUrl})` : ""}\nConfidence: ${fit.confidence} — ${fit.confidenceReason}${cs ? `\nCustomer proof: ${cs.customer}: ${cs.outcome} (${cs.sourceUrl})` : ""}\n\n_Demo mode: rule-based answer. Add ANTHROPIC_API_KEY for full conversational answers._`; }
+    return `**${p.name}** is recommended for “${fit.challenge}”.\n\nWhy: ${fit.why}\nEvidence: ${fit.evidence}${fit.evidenceUrl ? ` (${fit.evidenceUrl})` : ""}\nConfidence: ${fit.confidence} — ${fit.confidenceReason}${cs ? `\nCustomer proof: ${cs.customer}: ${cs.outcome} (${cs.sourceUrl})` : ""}\n\n_Demo mode: rule-based answer. Add ANTHROPIC_API_KEY or XAI_API_KEY for full conversational answers._`; }
   if (q.includes("priorit")) { const top = [...o.fits].sort((a, b) => "hml".indexOf(a.confidence[0]) - "hml".indexOf(b.confidence[0]))[0];
     return top ? `Start with **${productById(top.productId)!.name}** — it has the strongest confidence (${top.confidence}): ${top.confidenceReason}` : "No fits yet."; }
   if (q.includes("competitor")) return "Acknowledge their current tool, ask what it does not cover well today, and offer a side-by-side on one challenge using the case study as reference. Avoid disparaging the competitor.\n\n_Demo mode answer._";
-  return "In demo mode I can explain any recommended product (name it), suggest which to prioritise, or how to handle a competitor objection. Add ANTHROPIC_API_KEY for full answers.";
+  return "In demo mode I can explain any recommended product (name it), suggest which to prioritise, or how to handle a competitor objection. Add ANTHROPIC_API_KEY or XAI_API_KEY for full answers.";
 }

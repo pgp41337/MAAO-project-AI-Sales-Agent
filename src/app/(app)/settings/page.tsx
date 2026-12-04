@@ -10,8 +10,8 @@ export default function Settings() {
   useEffect(() => { api<S>("/api/status").then(setS); }, []);
   if (!s) return <div className="flex justify-center py-20"><Spinner className="h-6 w-6 text-accent" /></div>;
   const rows: [string, boolean, string][] = [
-    ["AI agents (Anthropic)", s.ai === "live", s.ai === "live" ? `Live · model ${s.model}` : "Demo mode — rule-based fit, templates, demo research for Tata Motors & Renesas. Set ANTHROPIC_API_KEY."],
-    ["Web research", s.search !== "demo", s.search === "tavily" ? "Tavily search API" : s.search === "claude-web-search" ? "Claude server-side web search (set TAVILY_API_KEY to use Tavily)" : "Not configured"],
+    ["AI agents", s.ai === "live", s.ai === "live" ? `Live · ${({ xai: "xAI Grok", groq: "Groq", anthropic: "Anthropic Claude" } as Record<string, string>)[String(s.provider)]} · model ${s.model}` : "Demo mode — rule-based fit, templates, demo research for Tata Motors & Renesas. Set ANTHROPIC_API_KEY, XAI_API_KEY or GROQ_API_KEY."],
+    ["Web research", s.search !== "demo", s.search === "tavily" ? "Tavily search API" : s.search === "claude-web-search" ? "Claude server-side web search (set TAVILY_API_KEY to use Tavily)" : s.provider === "xai" || s.provider === "groq" ? "Needed for live research with Grok/Groq — set TAVILY_API_KEY (free at tavily.com)" : "Not configured"],
     ["Authentication", s.auth === "google", s.auth === "google" ? "Google OAuth via Supabase" : "Local demo account (set Supabase keys for Google sign-in)"],
     ["Database", s.database === "supabase", s.database === "supabase" ? "Supabase Postgres with row-level security" : "Local file store (.data/db.json) — per-user isolation enforced server-side"],
     ["Gmail", !!s.gmailConnected, s.gmailConnected ? `Connected${s.sendEnabled ? " · sending enabled (explicit confirmation required)" : " · drafts only"}` : s.gmail === "unavailable" ? "Awaiting Supabase + Google credentials" : "Sign in again with Google to grant Gmail access"],

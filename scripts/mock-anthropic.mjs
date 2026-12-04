@@ -42,5 +42,18 @@ function reply(b) {
   if (sys.includes("pitch outlines")) return msg([text(JSON.stringify({ slides: [1, 2, 3, 4, 5].map((i) => ({ title: `Slide ${i}`, bullets: ["Point"], notes: "" })) }))], "end_turn");
   return msg([text("Mock assistant answer.")], "end_turn");
 }
+// OpenAI-compatible (xAI / Groq) shape: translate to the same decisions as above.
+function compat(b) {
+  const sys = b.messages.find((m) => m.role === "system")?.content || "";
+  const msgs = b.messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role === "tool" ? "user" : m.role, content: m.content }));
+  const tools = (b.tools || []).map((t) => ({ name: t.function.name }));
+  const tc = b.tool_choice && b.tool_choice !== "auto" ? { type: "tool" } : undefined;
+  const r = reply({ system: sys, messages: msgs, tools, tool_choice: tc });
+  const txt = r.content.filter((c) => c.type === "text").map((c) => c.text).join("");
+  const calls = r.content.filter((c) => c.type === "tool_use").map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.input) } }));
+  return { id: "cmpl", object: "chat.completion", choices: [{ index: 0, finish_reason: calls.length ? "tool_calls" : "stop", message: { role: "assistant", content: txt, ...(calls.length ? { tool_calls: calls } : {}) } }] };
+}
 http.createServer((req, res) => { let d = ""; req.on("data", (c) => (d += c)); req.on("end", () => {
-  const b = JSON.parse(d || "{}"); res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(reply(b))); }); }).listen(4010, () => console.log("mock anthropic on :4010"));
+  const b = JSON.parse(d || "{}"); res.writeHead(200, { "content-type": "application/json" });
+  if (req.url.startsWith("/search")) return res.end(JSON.stringify({ results: [{ title: "Mock Motors annual report", url: "https://example.com/a", content: "Mock Motors launched a 75 kWh EV.", published_date: "2026-05-01" }, { title: "Mock Motors news", url: "https://example.com/b", content: "New EV platform." }] }));
+  res.end(JSON.stringify(req.url.includes("chat/completions") ? compat(b) : reply(b))); }); }).listen(4010, () => console.log("mock LLM on :4010"));

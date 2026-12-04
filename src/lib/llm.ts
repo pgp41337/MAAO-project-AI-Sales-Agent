@@ -20,7 +20,22 @@ export function extractJSON<T>(text: string): T {
   throw new Error("Model returned truncated JSON");
 }
 
+/** OpenAI-compatible chat completions (xAI Grok or Groq). */
+export async function xaiChat(body: Record<string, unknown>) {
+  const res = await fetch(`${env.compat.base}/chat/completions`, {
+    method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${env.compat.key}` },
+    body: JSON.stringify({ model: env.model, ...body }), signal: AbortSignal.timeout(240000),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`${env.provider} API ${res.status}: ${j.error?.message || j.error || JSON.stringify(j).slice(0, 200)}`);
+  return j as { choices: { message: { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] }; finish_reason: string }[] };
+}
+
 export async function claudeText(system: string, messages: { role: "user" | "assistant"; content: string }[], maxTokens = 2000) {
+  if (env.provider === "xai" || env.provider === "groq") {
+    const j = await xaiChat({ max_tokens: maxTokens, messages: [{ role: "system", content: system }, ...messages] });
+    return (j.choices[0]?.message.content || "").trim();
+  }
   const r = await ai().messages.create({ model: env.model, max_tokens: maxTokens, system, messages });
   return r.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
 }
