@@ -6,14 +6,14 @@ import { Spinner, useToast } from "@/components/ui";
 import { PRODUCTS, productIdByName } from "@/lib/kb";
 import { cx } from "@/lib/util";
 import { putLocal } from "@/lib/localStore";
+import { TraceIcon } from "@/components/TracePanel";
+import type { TraceStep } from "@/lib/types";
 
 const STAGES = [
-  { key: "website", label: "Analysing company website" },
-  { key: "business", label: "Researching company business lines" },
-  { key: "capabilities", label: "Identifying engineering capabilities" },
-  { key: "signals", label: "Searching recent news and hiring signals" },
-  { key: "challenges", label: "Mapping engineering challenges" },
-  { key: "fit", label: "Finding relevant product opportunities" },
+  { key: "research", label: "Research agent: website, business lines, capabilities, news and hiring signals" },
+  { key: "challenges", label: "Mapping engineering challenges with evidence" },
+  { key: "fit", label: "Technical fit agent: finding relevant product opportunities" },
+  { key: "check", label: "Product-name check against the approved catalogue" },
 ];
 const EXAMPLES = ["We already have an existing relationship with this company.", "They currently use competitor products.", "Focus on their EV battery development business.", "We want to pitch our simulation capabilities.", "We are targeting their semiconductor division."];
 
@@ -23,7 +23,7 @@ export default function NewPitch() {
   const [mode, setMode] = useState<"new_prospect" | "expansion">("new_prospect");
   const [existing, setExisting] = useState<string[]>([]); const [manual, setManual] = useState("");
   const [running, setRunning] = useState(false); const [done, setDone] = useState<Record<string, string>>({}); const [current, setCurrent] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(""); const [feed, setFeed] = useState<TraceStep[]>([]);
 
   const addManual = () => {
     const id = productIdByName(manual);
@@ -34,7 +34,7 @@ export default function NewPitch() {
   const run = async () => {
     if (company.trim().length < 2) { setError("Enter a company name or website URL."); return; }
     if (mode === "expansion" && !existing.length) { setError("Select at least one product the customer already uses."); return; }
-    setError(""); setRunning(true); setDone({}); setCurrent("website");
+    setError(""); setRunning(true); setDone({}); setFeed([]); setCurrent("research");
     let oppId = "";
     try {
       const res = await fetch("/api/research", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ company, context: context || undefined, mode, existingProducts: existing }) });
@@ -47,7 +47,13 @@ export default function NewPitch() {
         for (const l of lines) {
           if (!l.trim()) continue; const e = JSON.parse(l);
           if (e.type === "created") oppId = e.id;
-          if (e.type === "stage") { setDone((d) => ({ ...d, [e.stage]: e.detail || "" })); const i = STAGES.findIndex((s) => s.key === e.stage); setCurrent(STAGES[i + 1]?.key || ""); }
+          if (e.type === "stage") {
+            if (e.step) { setFeed((f) => [...f, e.step].slice(-7)); continue; }
+            const i = STAGES.findIndex((s) => s.key === e.stage);
+            if (e.stage === "research" && !e.step && i >= 0 && e.detail?.includes("started")) continue;
+            setDone((d) => ({ ...d, [e.stage]: e.detail || "" })); setCurrent(STAGES[i + 1]?.key || "");
+            if (e.stage === "challenges") setDone((d) => ({ ...d, research: d.research || "Agent finished" }));
+          }
           if (e.type === "error") { putLocal(e.opp); throw new Error(e.message); }
           if (e.type === "done") { putLocal(e.opp); router.push(`/opportunities/${e.id}`); return; }
         }
@@ -111,11 +117,12 @@ export default function NewPitch() {
       </div>
 
       {running && (
-        <div className="glass mx-auto mt-6 max-w-md p-5" aria-live="polite">
+        <div className="glass mx-auto mt-6 max-w-xl p-5" aria-live="polite">
           {STAGES.map((s) => { const isDone = s.key in done; const isCur = current === s.key; return (
             <div key={s.key} className="flex items-start gap-3 py-1.5">
               <span className="mt-0.5">{isDone ? <Check className="h-4 w-4 text-emerald-600" /> : isCur ? <Spinner className="text-accent" /> : <Circle className="h-4 w-4 text-slate-300" />}</span>
-              <div><div className={cx("text-sm", isDone || isCur ? "text-ink" : "text-ink-muted")}>{s.label}</div>{isDone && done[s.key] && <div className="text-xs text-ink-muted">{done[s.key]}</div>}</div>
+              <div className="min-w-0"><div className={cx("text-sm", isDone || isCur ? "text-ink" : "text-ink-muted")}>{s.label}</div>{isDone && done[s.key] && <div className="text-xs text-ink-muted">{done[s.key]}</div>}
+                {s.key === "research" && isCur && feed.length > 0 && <ul className="mt-2 space-y-1">{feed.map((f, j) => <li key={j} className="flex gap-2 text-xs text-ink-muted"><span className="mt-0.5"><TraceIcon s={f} /></span><span className="line-clamp-2">{f.summary}</span></li>)}</ul>}</div>
             </div>); })}
         </div>
       )}

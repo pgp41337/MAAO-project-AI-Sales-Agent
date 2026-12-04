@@ -1,97 +1,98 @@
-import { hasLLM } from "../env";
-import { claudeJSON } from "../llm";
-import { fetchPage, webSearch, type Hit } from "../search";
+import { env, hasLLM } from "../env";
+import { runAgent, type AgentTool } from "../agentLoop";
+import { fetchPage, webSearch } from "../search";
 import { fixtureFor } from "../fixtures";
 import { DOMAINS } from "../kb";
-import type { Research, Certainty } from "../types";
+import { RESEARCH } from "../prompts";
+import type { Research, Certainty, TraceStep, Source } from "../types";
 import { now } from "../util";
 
-export type Progress = (stage: string, detail?: string) => void;
-
+export type Progress = (stage: string, detail?: string, step?: TraceStep) => void;
 interface Input { company: string; url?: string; context?: string }
 
-const SYSTEM = `You are the Account Research agent of PitchPilot, a sales-intelligence tool for a company selling Synopsys chip-design (EDA) and Ansys simulation software.
-Rules:
-- Use ONLY the numbered sources provided. Every fact, challenge and signal must cite a source number (e.g. 3). If nothing supports a claim, omit it or set source to null.
-- Distinguish certainty: "fact" (stated in a source), "inference" (reasoned from cited evidence), "hypothesis" (industry-level guess needing seller validation). Never present an inferred problem as confirmed.
-- Domains must be one of: ${DOMAINS.join(", ")}.
-- Prefer recent sources (last 12 months). Copy dates from the sources when given.`;
-
-const SCHEMA = `{
- "overview":{"name":"","website":"","hq":"","industry":"","description":"","segments":[""],"keyProducts":[""],"geography":"","subsidiaries":[""]},
- "portfolio":{"offerings":"","productLines":[""],"capabilities":[""],"rnd":[""]},
- "facts":[{"claim":"","source":1,"date":""}],
- "challenges":[{"title":"","evidence":"","source":1,"implication":"","domain":"","certainty":"fact|inference|hypothesis"}],
- "signals":[{"type":"Hiring|Product launch|Acquisition|Engineering investment|Expansion|Competitor reference|R&D","title":"","date":"","explanation":"","source":1}],
- "notes":["what could not be verified"]
-}`;
+const MAX_CALLS = 8;
 
 export async function runResearch(input: Input, progress: Progress): Promise<Research> {
   if (!hasLLM()) {
     const fx = fixtureFor(input.company);
-    for (const s of ["website", "business", "capabilities", "signals", "challenges"]) progress(s, "Loaded demonstration dataset");
-    if (fx) return fx;
+    progress("research", "Loaded demonstration dataset (no AI key configured)");
+    progress("challenges", "From demonstration dataset");
+    if (fx) return { ...fx, trace: [{ at: now(), kind: "info", summary: "Demo mode: no agent run. Pre-verified demonstration dataset loaded." }] };
     throw new Error("Live research needs ANTHROPIC_API_KEY (and optionally TAVILY_API_KEY). Without keys, demo research is available for 'Tata Motors' and 'Renesas'.");
   }
 
-  const c = input.company.trim();
-  const hits: Hit[] = [];
-  const safe = async (q: string, o?: Parameters<typeof webSearch>[1]) => { try { return await webSearch(q, o); } catch { return []; } };
+  // Source registry: every page the agent sees gets a stable id it must cite.
+  const sources: (Source & { id: string })[] = [];
+  const reg = (url: string, title: string, date?: string) => {
+    const hit = sources.find((s) => s.url === url); if (hit) return hit.id;
+    const id = `S${sources.length + 1}`; sources.push({ id, url, title, date }); return id;
+  };
 
-  // 1. Website
-  let website = input.url?.trim();
-  if (!website) {
-    const r = await safe(`${c} official website`, { max: 3 });
-    website = r[0]?.url;
-    hits.push(...r.slice(0, 1));
-  }
-  const siteText = website ? await fetchPage(website) : "";
-  progress("website", website ? `Read ${website}` : "No website found");
+  const tools: AgentTool[] = [
+    { name: "web_search", costly: true,
+      description: "Search the web. Use focused queries (company + topic). Set recent=true for news from the last 12 months.",
+      input_schema: { type: "object", properties: { query: { type: "string" }, recent: { type: "boolean" } }, required: ["query"] },
+      run: async (i) => {
+        const hits = await webSearch(String(i.query), { max: 5, news: !!i.recent, days: 365 });
+        if (!hits.length) return "No results.";
+        return hits.map((h) => `[${reg(h.url, h.title, h.date)}] ${h.title} | ${h.url} | date: ${h.date || "unknown"}\n${h.content}`).join("\n\n");
+      } },
+    { name: "fetch_page", costly: true,
+      description: "Read the text of a public web page (e.g. the company website, a newsroom post, a careers page).",
+      input_schema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+      run: async (i) => {
+        const url = String(i.url); if (!/^https?:\/\//.test(url)) return "Invalid URL.";
+        const text = await fetchPage(url);
+        if (!text) return "Could not read this page (blocked, empty or timed out).";
+        return `[${reg(url, new URL(url).hostname)}] ${url}\n${text.slice(0, 5000)}`;
+      } },
+  ];
+  const finish: AgentTool = {
+    name: "finish_research", description: "Return the final cited account brief. Cite source ids (e.g. \"S2\") you have seen.",
+    input_schema: { type: "object", required: ["overview", "facts", "challenges", "signals"], properties: {
+      overview: { type: "object", properties: { name: { type: "string" }, website: { type: "string" }, hq: { type: "string" }, industry: { type: "string" }, description: { type: "string" },
+        segments: { type: "array", items: { type: "string" } }, keyProducts: { type: "array", items: { type: "string" } }, geography: { type: "string" }, subsidiaries: { type: "array", items: { type: "string" } } } },
+      portfolio: { type: "object", properties: { offerings: { type: "string" }, productLines: { type: "array", items: { type: "string" } }, capabilities: { type: "array", items: { type: "string" } }, rnd: { type: "array", items: { type: "string" } } } },
+      facts: { type: "array", items: { type: "object", properties: { claim: { type: "string" }, source: { type: ["string", "null"] }, date: { type: "string" } }, required: ["claim"] } },
+      challenges: { type: "array", items: { type: "object", required: ["title", "evidence", "implication", "domain", "certainty"], properties: {
+        title: { type: "string" }, evidence: { type: "string" }, source: { type: ["string", "null"] }, implication: { type: "string" },
+        domain: { type: "string", enum: DOMAINS }, certainty: { type: "string", enum: ["fact", "inference", "hypothesis"] } } } },
+      signals: { type: "array", items: { type: "object", properties: { type: { type: "string" }, title: { type: "string" }, date: { type: "string" }, explanation: { type: "string" }, source: { type: ["string", "null"] } } } },
+      notes: { type: "array", items: { type: "string" }, description: "What could not be verified" },
+    } },
+    run: async () => "",
+  };
 
-  // 2-4. Fixed research queries (bounded tool budget)
-  const [biz, eng] = await Promise.all([
-    safe(`${c} annual report business segments products`, { max: 5 }),
-    safe(`${c} engineering R&D technology ${input.context || ""}`.trim(), { max: 5 }),
-  ]);
-  hits.push(...biz); progress("business", `${biz.length} sources`);
-  hits.push(...eng); progress("capabilities", `${eng.length} sources`);
-  const [news, jobs] = await Promise.all([
-    safe(`${c} news engineering investment launch`, { max: 5, news: true, days: 365 }),
-    safe(`${c} hiring CAE OR CFD OR thermal OR simulation OR "physical design" engineer`, { max: 4 }),
-  ]);
-  hits.push(...news, ...jobs); progress("signals", `${news.length} news, ${jobs.length} job results`);
+  if (input.url) reg(input.url, "Company website");
+  progress("research", "Research agent started");
+  const user = `Target company: ${input.company}\n${input.url ? `Website: ${input.url} (source S1)\n` : ""}Seller context: ${input.context || "none"}\nToday: ${new Date().toISOString().slice(0, 10)}\nTool budget: ${MAX_CALLS} calls. Start by planning in one or two sentences.`;
+  const { result: raw, trace, calls } = await runAgent({ name: "Research agent", system: RESEARCH.system, user, tools, finishTool: finish, maxCalls: MAX_CALLS, maxTokens: 6000,
+    onStep: (s) => { if (s.kind !== "tool_result") progress("research", s.summary, s); } }) as unknown as { result: Raw; trace: TraceStep[]; calls: number };
+  progress("challenges", `${raw.challenges?.length || 0} challenges mapped from ${sources.length} sources in ${calls} tool calls`);
 
-  const uniq = [...new Map(hits.filter((h) => h.url).map((h) => [h.url, h])).values()].slice(0, 18);
-  if (!uniq.length && !siteText) throw new Error("No public information could be retrieved for this company. Check the name or paste its website URL.");
-
-  const src = uniq.map((h, i) => `[${i + 1}] ${h.title} | ${h.url} | date: ${h.date || "unknown"}\n${h.content}`).join("\n\n");
-  const user = `Company: ${c}\nWebsite: ${website || "unknown"}\nSeller context: ${input.context || "none"}\n\nWEBSITE TEXT (source 0 = website):\n${siteText.slice(0, 4000)}\n\nSOURCES:\n${src}\n\nReturn JSON matching:\n${SCHEMA}\nGive 4-6 facts, 3-5 challenges, up to 5 signals.`;
-  const raw = await claudeJSON<RawResearch>(SYSTEM, user, 5000);
-  progress("challenges", `${raw.challenges?.length || 0} challenges mapped`);
-
-  const pick = (n?: number | null) => (n === 0 && website ? { url: website, title: "Company website", date: undefined } : n ? uniq[n - 1] : undefined);
-  const research: Research = {
-    overview: { name: raw.overview?.name || c, website, hq: raw.overview?.hq, industry: raw.overview?.industry || "Unknown",
+  const pick = (id?: string | null) => (id ? sources.find((s) => s.id === String(id).trim().toUpperCase()) : undefined);
+  const website = raw.overview?.website?.startsWith("http") ? raw.overview.website : input.url;
+  return {
+    overview: { name: raw.overview?.name || input.company, website, hq: raw.overview?.hq, industry: raw.overview?.industry || "Unknown",
       description: raw.overview?.description || "", segments: raw.overview?.segments || [], keyProducts: raw.overview?.keyProducts || [],
       geography: raw.overview?.geography, subsidiaries: raw.overview?.subsidiaries || [] },
     portfolio: { offerings: raw.portfolio?.offerings || "", productLines: raw.portfolio?.productLines || [], capabilities: raw.portfolio?.capabilities || [], rnd: raw.portfolio?.rnd || [] },
     facts: (raw.facts || []).map((f) => { const s = pick(f.source); return { claim: f.claim, sourceUrl: s?.url, sourceTitle: s?.title, date: f.date || s?.date, verified: !!s }; }),
     challenges: (raw.challenges || []).map((ch, i) => { const s = pick(ch.source);
-      const certainty: Certainty = !s && ch.certainty !== "hypothesis" ? "hypothesis" : (ch.certainty as Certainty) || "inference";
+      const certainty: Certainty = !s ? "hypothesis" : ((ch.certainty as Certainty) || "inference");
       return { id: `c${i + 1}`, title: ch.title, evidence: ch.evidence, sourceUrl: s?.url, implication: ch.implication,
         domain: DOMAINS.includes(ch.domain as never) ? ch.domain : "systems/digital twin", certainty, selected: certainty !== "hypothesis" || i < 3 }; }),
     signals: (raw.signals || []).map((g) => { const s = pick(g.source); return { type: g.type, title: g.title, date: g.date || s?.date, explanation: g.explanation, sourceUrl: s?.url }; }).filter((g) => g.sourceUrl),
-    sources: [...(website ? [{ title: "Company website", url: website }] : []), ...uniq.map((h) => ({ title: h.title, url: h.url, date: h.date }))],
-    provenance: "live", engine: `Claude + ${process.env.TAVILY_API_KEY ? "Tavily" : "Claude web search"}`, generatedAt: now(),
-    notes: raw.notes || [],
+    sources: sources.map(({ title, url, date }) => ({ title, url, date })),
+    provenance: "live", engine: `Research agent (Claude tool-use loop, ${calls}/${MAX_CALLS} calls, ${env.tavilyKey ? "Tavily" : "Claude web search"})`,
+    generatedAt: now(), notes: raw.notes || [], trace, promptVersion: RESEARCH.version,
   };
-  return research;
 }
 
-interface RawResearch {
+interface Raw {
   overview?: Partial<Research["overview"]>; portfolio?: Partial<Research["portfolio"]>;
-  facts?: { claim: string; source?: number | null; date?: string }[];
-  challenges?: { title: string; evidence: string; source?: number | null; implication: string; domain: string; certainty: string }[];
-  signals?: { type: string; title: string; date?: string; explanation: string; source?: number | null }[];
+  facts?: { claim: string; source?: string | null; date?: string }[];
+  challenges?: { title: string; evidence: string; source?: string | null; implication: string; domain: string; certainty: string }[];
+  signals?: { type: string; title: string; date?: string; explanation: string; source?: string | null }[];
   notes?: string[];
 }

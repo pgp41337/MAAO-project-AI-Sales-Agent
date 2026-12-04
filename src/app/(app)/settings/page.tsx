@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, CircleDashed } from "lucide-react";
 import { Card, Spinner, api } from "@/components/ui";
+import { ALL_PROMPTS } from "@/lib/prompts";
 
 type S = Record<string, string | boolean>;
 export default function Settings() {
@@ -20,6 +21,10 @@ export default function Settings() {
     <div className="mx-auto max-w-[800px] space-y-4"><h1 className="h1">Settings</h1>
       <Card title="Integrations"><ul className="divide-y divide-slate-100">{rows.map(([k, ok, d]) => <li key={k} className="flex items-start gap-3 py-3">{ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 text-emerald-600" /> : <CircleDashed className="mt-0.5 h-4 w-4 text-amber-500" />}<div><div className="text-sm font-medium">{k}</div><div className="text-xs text-ink-muted">{d}</div></div></li>)}</ul></Card>
       <Card title="Guardrails"><ul className="list-disc space-y-1 pl-5 text-sm"><li>Products may only come from the approved catalogue; a code check blocks anything else.</li><li>Every claim about a prospect carries a source or is marked unverified.</li><li>Low-confidence products are highlighted at Gate 1 and only reach outreach if you keep them.</li><li>No personal emails or phone numbers are discovered — roles, plus named people only when a public source confirms the role.</li><li>Nothing is sent automatically. Gmail drafts need Gate 2; sending needs a second confirmation.</li><li>All inputs, recommendations, edits and approvals are written to each opportunity’s audit trail.</li></ul></Card>
+      <Card title="Prompts (for the report appendix)" action={<button className="btn-ghost btn-sm" onClick={() => navigator.clipboard.writeText(ALL_PROMPTS.map((p) => `## ${p.version}\n${p.system}`).join("\n\n")).catch(() => {})}>Copy all</button>}>
+        <p className="muted mb-3">Every system prompt the agents use, with its version. Each run records the version in its audit trail.</p>
+        <div className="space-y-2">{ALL_PROMPTS.map((p) => <details key={p.id} className="rounded-xl bg-white/70 p-3 ring-1 ring-slate-100"><summary className="cursor-pointer text-sm font-medium">{p.version}</summary><pre className="mt-2 whitespace-pre-wrap font-sans text-xs text-ink-muted">{p.system}</pre></details>)}</div>
+      </Card>
     </div>
   );
 }

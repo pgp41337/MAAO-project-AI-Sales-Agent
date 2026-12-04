@@ -37,8 +37,20 @@ Next.js API routes ──► Account Research agent ──► Tavily search / Cl
 Supabase Postgres (RLS)  ·  or local JSON file store in demo mode
 ```
 
-* **Grounding:** the research agent receives numbered sources and must cite a source number for each fact, challenge and signal; anything without a valid source is shown as *unverified* and challenges without one are downgraded to *hypothesis*.
-* **Technical fit:** candidate products are retrieved per challenge (domain + keyword map + product cards, top‑k 6); the LLM may only choose from those IDs; `enforceFits()` blocks any product not in the catalogue, drops case studies that don't list the product, and caps confidence to *Medium* without a case study or a company-specific source. Expansion mode excludes products already in use and boosts the other portfolio.
+### Agentic loops
+Two components are true agents: they decide their own next step in a bounded Claude tool-use loop (`src/lib/agentLoop.ts`).
+
+| Agent | Tools it chooses between | Budget | Ends when |
+|---|---|---|---|
+| **Account Research** | `web_search` (Tavily or Claude web search), `fetch_page`, `finish_research` | 8 tool calls | it judges the brief complete, or the budget is spent (then it is forced to finish) |
+| **Technical Fit** | `search_knowledge_base`, `get_case_studies`, `finish_fits` | 6 retrievals | it has 2–4 evidence-backed matches, or drops weak ones and says why |
+
+Everything else (personas, email, slides, assistant) is a fixed LLM step, and the product-name check is plain code — autonomy only where the path can't be known in advance, as the PRD specifies. Every reasoning step, tool choice, result and guardrail decision is stored and shown in the app (**Research → Agent trace**, **Products → How the technical fit agent decided**, plus a live activity feed while research runs). Prompt versions are written to each run's audit trail, and all prompts are listed under **Settings → Prompts** for the appendix.
+
+Offline test of the loops without an API key: `node scripts/mock-anthropic.mjs`, then start the app with `ANTHROPIC_API_KEY=mock ANTHROPIC_BASE_URL=http://localhost:4010`.
+
+* **Grounding:** the research agent gets a source id (S1, S2…) for every result and page it reads and must cite those ids for each fact, challenge and signal; anything without a valid source is shown as *unverified* and challenges without one are downgraded to *hypothesis*.
+* **Technical fit:** the agent retrieves candidate product cards itself (domain + keyword search, top‑k 6) and may only choose product and case-study IDs it actually retrieved; `enforceFits()` blocks any product not in the catalogue, drops case studies that don't list the product, and caps confidence to *Medium* without a case study or a company-specific source. Expansion mode excludes products already in use and boosts the other portfolio.
 * **Content guardrail:** `unapprovedMentions()` scans every generated email/deck for catalogue products the seller did not approve; the LLM is retried once, and the UI flags any remaining mention.
 * **Kill switch:** `PITCHPILOT_DISABLED=true` disables all agent runs.
 

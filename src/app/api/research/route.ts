@@ -43,12 +43,13 @@ export async function POST(req: Request) {
       try {
         await saveOpp(opp);
         send({ type: "created", id: opp.id });
-        opp.research = await runResearch({ company, url, context: b.context }, (stage, detail) => send({ type: "stage", stage, detail }));
+        opp.research = await runResearch({ company, url, context: b.context }, (stage, detail, step) => send({ type: "stage", stage, detail, step }));
         opp.name = `${opp.research.overview.name} — ${b.mode === "expansion" ? "Expansion" : "New prospect"}`;
-        audit(opp, "research", `${opp.research.engine}; ${opp.research.sources.length} sources; ${opp.research.challenges.length} challenges`);
-        send({ type: "stage", stage: "fit", detail: "Matching challenges to the approved catalogue" });
+        audit(opp, "research", `${opp.research.engine}; prompt ${opp.research.promptVersion || "demo"}; ${opp.research.sources.length} sources; ${opp.research.challenges.length} challenges`);
+        send({ type: "stage", stage: "fit", detail: "Technical fit agent retrieving from the knowledge base" });
         const fit = await runFit(opp);
-        opp.fits = fit.fits;
+        opp.fits = fit.fits; opp.fitTrace = fit.trace; opp.fitNote = fit.note;
+        send({ type: "stage", stage: "check", detail: fit.trace.find((t) => t.kind === "guardrail")?.summary || "Catalogue check passed" });
         audit(opp, "recommendation", `${fit.engine}: ${fit.fits.map((f) => `${productById(f.productId)?.name} (${f.confidence})`).join(", ")}${fit.note ? ` — ${fit.note}` : ""}`);
         opp.status = deriveStatus(opp);
         await saveOpp(opp);

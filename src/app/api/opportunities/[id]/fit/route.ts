@@ -17,6 +17,7 @@ export async function POST(req: Request, { params }: Ctx) {
   try {
     if (rerunResearch || !o.research) { o.research = await runResearch({ company: o.company, url: o.url, context: o.context }, () => {}); audit(o, "research", `Re-run: ${o.research.engine}`); }
     const out = await runFit(o);
+    o.fitTrace = out.trace; o.fitNote = out.note;
     o.fits = [...o.fits.filter((f) => f.origin === "manual"), ...out.fits.filter((f) => !o.fits.some((m) => m.origin === "manual" && m.productId === f.productId))];
     o.gate1 = { approved: false, productIds: o.gate1.productIds }; o.gate2 = { approved: false };
     audit(o, "recommendation", `${out.engine}: ${out.fits.map((f) => `${productById(f.productId)?.name} (${f.confidence})`).join(", ")}`);

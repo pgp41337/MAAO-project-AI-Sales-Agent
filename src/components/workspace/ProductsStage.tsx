@@ -8,6 +8,7 @@ import { csvProducts, pdfRecommendations } from "@/lib/exports";
 import type { Confidence, Fit, Opportunity } from "@/lib/types";
 import { cx, uid } from "@/lib/util";
 import { withOpp } from "@/lib/localStore";
+import { TracePanel } from "../TracePanel";
 
 export function ProductsStage() {
   const { o, update, act, busy, go } = useWs(); const toast = useToast();
@@ -35,6 +36,7 @@ export function ProductsStage() {
         </div>
       </div>
       {o.mode === "expansion" && <p className="muted">Expansion mode — excluding products already in use: {o.existingProducts.map((id) => productById(id)?.name).join(", ")}.</p>}
+      {(o.fitTrace?.length || o.fitNote) && <details className="glass p-4"><summary className="cursor-pointer text-sm font-medium text-navy-900">How the technical fit agent decided{o.fitNote ? ` — ${o.fitNote}` : ""}</summary><div className="mt-3"><TracePanel trace={o.fitTrace} /></div></details>}
       {!list.length && <div className="glass p-8 text-center muted">No recommendations match these filters{o.fits.length ? "" : " — evidence may be too thin. Add a product manually or re-run research"}.</div>}
 
       <div className="grid gap-4 xl:grid-cols-2">

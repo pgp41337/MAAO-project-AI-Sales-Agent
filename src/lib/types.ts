@@ -11,6 +11,10 @@ export const STATUS_LABEL: Record<Status, string> = {
   sent: "Sent", follow_up: "Follow-up required",
 };
 
+export interface TraceStep {
+  at: string; kind: "thought" | "tool_call" | "tool_result" | "final" | "guardrail" | "info";
+  tool?: string; input?: string; summary: string;
+}
 export interface Source { title: string; url: string; date?: string }
 export interface Fact { claim: string; sourceUrl?: string; sourceTitle?: string; date?: string; verified: boolean }
 export interface Challenge {
@@ -24,6 +28,7 @@ export interface Research {
   portfolio: { offerings: string; productLines: string[]; capabilities: string[]; rnd: string[] };
   facts: Fact[]; challenges: Challenge[]; signals: Signal[]; sources: Source[];
   provenance: "live" | "demo"; engine: string; generatedAt: string; notes: string[];
+  trace?: TraceStep[]; promptVersion?: string;
 }
 export interface ConfidenceChange { from: Confidence; to: Confidence; reason: string; at: string }
 export interface Fit {
@@ -57,4 +62,5 @@ export interface Opportunity {
   personas: Persona[]; emails: Record<string, Email>; deck?: Deck;
   gate2: { approved: boolean; approvedAt?: string };
   audit: AuditEntry[]; chat: ChatMsg[];
+  fitTrace?: TraceStep[]; fitNote?: string;
 }

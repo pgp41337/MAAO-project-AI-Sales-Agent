@@ -22,7 +22,7 @@ const A = await session(), B = await session();
 console.log("Scenario 1 — Tata Motors, new prospect");
 const t = await research(A, { company: "Tata Motors", mode: "new_prospect" });
 check(t.done, "research + fit completed");
-check(t.events.filter((e) => e.type === "stage").length >= 5, "real progress stages streamed");
+check(t.events.filter((e) => e.type === "stage").length >= 4, "real progress stages streamed");
 let o1 = (await A(`/api/opportunities/${t.done.id}`)).json;
 check(o1.research.sources.every((s) => s.url.startsWith("https://")), "all sources are clickable https URLs");
 const names1 = o1.fits.map((f) => f.productId); console.log("    products:", names1.join(", "));

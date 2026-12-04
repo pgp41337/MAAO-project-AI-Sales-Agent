@@ -4,9 +4,10 @@ import { Download, RefreshCw, Building2, Globe, MapPin, Factory, ArrowRight, Inf
 import { Card, CertaintyBadge, SourceLink, Spinner } from "../ui";
 import { useWs } from "./context";
 import { pdfResearch } from "@/lib/exports";
+import { TracePanel } from "../TracePanel";
 import { cx, fmtDate, isHttps } from "@/lib/util";
 
-const TABS = ["Overview", "Business & portfolio", "Engineering challenges", "Buying signals", "Sources"] as const;
+const TABS = ["Overview", "Business & portfolio", "Engineering challenges", "Buying signals", "Sources", "Agent trace"] as const;
 
 export function ResearchStage() {
   const { o, update, act, busy, go } = useWs();
@@ -91,6 +92,8 @@ export function ResearchStage() {
           {r.notes.length > 0 && <div className="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-ink-muted"><b>Could not verify:</b> {r.notes.join(" ")}</div>}
         </Card>
       )}
+
+      {tab === "Agent trace" && <Card title="How the research agent worked" action={<span className="text-xs text-ink-muted">{r.engine}{r.promptVersion ? ` · ${r.promptVersion}` : ""}</span>}><TracePanel trace={r.trace} /></Card>}
 
       {tab === "Sources" && (
         <Card title={`${r.sources.length} sources`} action={<span className="text-xs text-ink-muted">Engine: {r.engine} · {fmtDate(r.generatedAt)}</span>}>
