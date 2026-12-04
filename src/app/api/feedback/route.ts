@@ -5,9 +5,10 @@ import { addFeedback, saveOpp } from "@/lib/store";
 
 const B = z.object({ opportunityId: z.string(), productId: z.string(), rating: z.number().int().min(1).max(5), comment: z.string().max(1000).default("") });
 export async function POST(req: Request) {
-  const p = B.safeParse(await req.json().catch(() => ({})));
+  const raw = await req.json().catch(() => ({}));
+  const p = B.safeParse(raw);
   if (!p.success) return fail("Invalid feedback");
-  const r = await loadOwned(p.data.opportunityId); if (r instanceof NextResponse) return r;
+  const r = await loadOwned(p.data.opportunityId, raw.__opp); if (r instanceof NextResponse) return r;
   await addFeedback(r.user.id, p.data);
   const f = r.opp.fits.find((x) => x.productId === p.data.productId);
   if (f) { f.rating = p.data.rating; f.feedback = p.data.comment; }

@@ -6,9 +6,9 @@ import { runEmail } from "@/lib/agents/content";
 export const maxDuration = 120;
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   const ks = killSwitch(); if (ks) return ks;
-  const r = await loadOwned(params.id); if (r instanceof NextResponse) return r;
+  const b = await req.json().catch(() => ({})) as { __opp?: unknown; personaId?: string; tone?: string; instruction?: string; productIds?: string[]; revise?: boolean };
+  const r = await loadOwned(params.id, b.__opp); if (r instanceof NextResponse) return r;
   const o = r.opp;
-  const b = await req.json().catch(() => ({})) as { personaId?: string; tone?: string; instruction?: string; productIds?: string[]; revise?: boolean };
   const persona = o.personas.find((p) => p.id === b.personaId);
   if (!persona) return fail("Choose a persona first.");
   if (!o.gate1.approved) return fail("Approve products (Gate 1) first.");

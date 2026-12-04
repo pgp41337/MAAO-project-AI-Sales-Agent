@@ -9,8 +9,9 @@ export const maxDuration = 300;
 type Ctx = { params: { id: string } };
 
 export async function POST(req: Request, { params }: Ctx) {
-  const r = await loadOwned(params.id); if (r instanceof NextResponse) return r;
-  const o = r.opp; const { gate, approve = true } = await req.json().catch(() => ({}));
+  const body = await req.json().catch(() => ({}));
+  const r = await loadOwned(params.id, body.__opp); if (r instanceof NextResponse) return r;
+  const o = r.opp; const { gate, approve = true } = body;
   if (gate === 1) {
     if (!approve) { o.gate1.approved = false; o.gate2 = { approved: false }; audit(o, "gate1", "Product approval withdrawn"); }
     else {

@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* PitchPilot design system: frosted glass on cool grey, navy primary, indigo accent, violet secondary. */
-:root { --bg: #f4f6fb; }
+:root { --bg: #f4f6fb; color-scheme: light; }
 html, body { height: 100%; }
 body {
   @apply text-ink antialiased;

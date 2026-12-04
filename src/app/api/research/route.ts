@@ -52,11 +52,11 @@ export async function POST(req: Request) {
         audit(opp, "recommendation", `${fit.engine}: ${fit.fits.map((f) => `${productById(f.productId)?.name} (${f.confidence})`).join(", ")}${fit.note ? ` — ${fit.note}` : ""}`);
         opp.status = deriveStatus(opp);
         await saveOpp(opp);
-        send({ type: "done", id: opp.id });
+        send({ type: "done", id: opp.id, opp });
       } catch (e) {
         audit(opp, "error", (e as Error).message);
         await saveOpp(opp).catch(() => {});
-        send({ type: "error", id: opp.id, message: (e as Error).message });
+        send({ type: "error", id: opp.id, opp, message: (e as Error).message });
       }
       ctrl.close();
     },

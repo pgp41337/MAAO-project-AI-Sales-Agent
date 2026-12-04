@@ -5,6 +5,7 @@ import { Search, ChevronDown, Sparkles, Layers, ArrowRight, Check, Circle, Alert
 import { Spinner, useToast } from "@/components/ui";
 import { PRODUCTS, productIdByName } from "@/lib/kb";
 import { cx } from "@/lib/util";
+import { putLocal } from "@/lib/localStore";
 
 const STAGES = [
   { key: "website", label: "Analysing company website" },
@@ -47,8 +48,8 @@ export default function NewPitch() {
           if (!l.trim()) continue; const e = JSON.parse(l);
           if (e.type === "created") oppId = e.id;
           if (e.type === "stage") { setDone((d) => ({ ...d, [e.stage]: e.detail || "" })); const i = STAGES.findIndex((s) => s.key === e.stage); setCurrent(STAGES[i + 1]?.key || ""); }
-          if (e.type === "error") throw new Error(e.message);
-          if (e.type === "done") { router.push(`/opportunities/${e.id}`); return; }
+          if (e.type === "error") { putLocal(e.opp); throw new Error(e.message); }
+          if (e.type === "done") { putLocal(e.opp); router.push(`/opportunities/${e.id}`); return; }
         }
       }
     } catch (e) {

@@ -9,6 +9,7 @@ import { unapprovedMentions } from "@/lib/guardrails";
 import type { Opportunity } from "@/lib/types";
 import { STATUS_LABEL } from "@/lib/types";
 import { cx, uid } from "@/lib/util";
+import { withOpp } from "@/lib/localStore";
 
 export function PitchStage() {
   const { o, update, act, busy } = useWs();
@@ -73,7 +74,7 @@ export function ReviewStage() {
   const fits = o.fits.filter((f) => o.gate1.productIds.includes(f.productId));
   const gmail = async (pid: string, action: "draft" | "send") => {
     setG(pid + action);
-    try { const r = await api<Opportunity>("/api/gmail", { body: { opportunityId: o.id, personaId: pid, to: to[pid] || "", action, confirm: action === "send" } });
+    try { const r = await api<Opportunity>("/api/gmail", { body: withOpp(o.id, { opportunityId: o.id, personaId: pid, to: to[pid] || "", action, confirm: action === "send" }, o) });
       update(() => r); toast(action === "draft" ? "Gmail draft created — confirmed by the Gmail API" : "Email sent — confirmed by the Gmail API"); }
     catch (e) { toast((e as Error).message, "err"); } finally { setG(""); setConfirm(null); }
   };

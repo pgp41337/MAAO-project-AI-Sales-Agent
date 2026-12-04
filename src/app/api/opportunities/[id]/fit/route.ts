@@ -11,8 +11,9 @@ type Ctx = { params: { id: string } };
 /** Re-run the technical-fit agent (optionally re-running research first). Manual fits are kept. */
 export async function POST(req: Request, { params }: Ctx) {
   const ks = killSwitch(); if (ks) return ks;
-  const r = await loadOwned(params.id); if (r instanceof NextResponse) return r;
-  const o = r.opp; const { rerunResearch } = await req.json().catch(() => ({}));
+  const body = await req.json().catch(() => ({}));
+  const r = await loadOwned(params.id, body.__opp); if (r instanceof NextResponse) return r;
+  const o = r.opp; const { rerunResearch } = body;
   try {
     if (rerunResearch || !o.research) { o.research = await runResearch({ company: o.company, url: o.url, context: o.context }, () => {}); audit(o, "research", `Re-run: ${o.research.engine}`); }
     const out = await runFit(o);

@@ -49,7 +49,7 @@ Supabase Postgres (RLS)  ·  or local JSON file store in demo mode
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/pgp41337/MAAO-project-AI-Sales-Agent)
 
-With no env vars it deploys in demo mode (data kept in the server's temporary storage and may reset). Add the Supabase and Anthropic keys for a persistent, live deployment.
+With no env vars it deploys in demo mode: serverless instances don't share storage, so each browser keeps its own copy of its opportunities (localStorage) and sends it with requests. Data stays in that browser only. Add the Supabase and Anthropic keys for a persistent, live deployment.
 
 ## Quick start (local, zero keys)
 

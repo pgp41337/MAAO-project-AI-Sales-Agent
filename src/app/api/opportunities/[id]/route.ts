@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { loadOwned, json, audit, deriveStatus, fail } from "@/lib/server";
+import { loadOwned, json, audit, deriveStatus, fail, requireUser } from "@/lib/server";
 import { saveOpp, deleteOpp } from "@/lib/store";
 import type { AuditEntry, Opportunity } from "@/lib/types";
 import { now, uid } from "@/lib/util";
@@ -13,8 +13,8 @@ export async function GET(_: Request, { params }: Ctx) {
 }
 
 export async function PATCH(req: Request, { params }: Ctx) {
-  const r = await loadOwned(params.id); if (r instanceof NextResponse) return r;
-  const body = (await req.json().catch(() => null)) as { patch?: Partial<Opportunity>; audit?: AuditEntry[] } | null;
+  const body = (await req.json().catch(() => null)) as { patch?: Partial<Opportunity>; audit?: AuditEntry[]; __opp?: unknown } | null;
+  const r = await loadOwned(params.id, body?.__opp); if (r instanceof NextResponse) return r;
   if (!body?.patch) return fail("Missing patch");
   const o = r.opp;
   for (const k of EDITABLE) if (k in body.patch) (o as unknown as Record<string, unknown>)[k] = body.patch[k];
@@ -29,14 +29,15 @@ export async function PATCH(req: Request, { params }: Ctx) {
 }
 
 export async function DELETE(_: Request, { params }: Ctx) {
-  const r = await loadOwned(params.id); if (r instanceof NextResponse) return r;
-  await deleteOpp(r.user.id, params.id);
+  const user = await requireUser(); if (user instanceof NextResponse) return user;
+  await deleteOpp(user.id, params.id);
   return json({ ok: true });
 }
 
 /** Duplicate */
-export async function POST(_: Request, { params }: Ctx) {
-  const r = await loadOwned(params.id); if (r instanceof NextResponse) return r;
+export async function POST(req: Request, { params }: Ctx) {
+  const body = await req.json().catch(() => ({}));
+  const r = await loadOwned(params.id, body.__opp); if (r instanceof NextResponse) return r;
   const copy: Opportunity = { ...structuredClone(r.opp), id: uid("op_"), name: `${r.opp.name} (copy)`, createdAt: now(), updatedAt: now(), audit: [] };
   Object.values(copy.emails).forEach((e) => { delete e.gmailDraftId; delete e.sentAt; });
   audit(copy, "duplicate", `Duplicated from ${r.opp.id}`);

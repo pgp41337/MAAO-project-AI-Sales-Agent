@@ -6,8 +6,9 @@ import { runAssistant } from "@/lib/agents/content";
 export const maxDuration = 120;
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   const ks = killSwitch(); if (ks) return ks;
-  const r = await loadOwned(params.id); if (r instanceof NextResponse) return r;
-  const { question } = await req.json().catch(() => ({}));
+  const body = await req.json().catch(() => ({}));
+  const r = await loadOwned(params.id, body.__opp); if (r instanceof NextResponse) return r;
+  const { question } = body;
   if (!question || typeof question !== "string") return fail("Ask a question");
   const o = r.opp;
   if (!o.research) return fail("Research is not available yet.");

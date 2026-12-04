@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { AuditEntry, Opportunity } from "@/lib/types";
 import { api, useToast } from "../ui";
+import { putLocal, withOpp } from "@/lib/localStore";
 
 type Ctx = {
   o: Opportunity;
@@ -18,6 +19,8 @@ export function WorkspaceProvider({ initial, children, go }: { initial: Opportun
   const [o, setO] = useState(initial);
   const [busy, setBusy] = useState(""); const [saving, setSaving] = useState(false);
   const toast = useToast();
+  const cur = useRef(initial);
+  useEffect(() => { cur.current = o; putLocal(o); }, [o]);
   const pending = useRef<{ o: Opportunity | null; audit: AuditEntry[]; t?: ReturnType<typeof setTimeout> }>({ o: null, audit: [] });
 
   const flush = useCallback(async () => {
@@ -26,7 +29,7 @@ export function WorkspaceProvider({ initial, children, go }: { initial: Opportun
     setSaving(true);
     try {
       const patch = Object.fromEntries(EDITABLE.map((k) => [k, snap[k]]));
-      const saved = await api<Opportunity>(`/api/opportunities/${snap.id}`, { method: "PATCH", body: { patch, audit } });
+      const saved = await api<Opportunity>(`/api/opportunities/${snap.id}`, { method: "PATCH", body: withOpp(snap.id, { patch, audit }, snap) });
       setO((cur) => ({ ...cur, status: saved.status, gate1: saved.gate1, gate2: saved.gate2, audit: saved.audit, updatedAt: saved.updatedAt }));
     } catch (e) { toast((e as Error).message, "err"); } finally { setSaving(false); }
   }, [toast]);
@@ -45,7 +48,7 @@ export function WorkspaceProvider({ initial, children, go }: { initial: Opportun
   const act: Ctx["act"] = useCallback(async (path, body, okMsg) => {
     await flush(); setBusy(path);
     try {
-      const r = await api<Opportunity>(path.startsWith("/") ? path : `/api/opportunities/${o.id}/${path}`, { method: "POST", body: body ?? {} });
+      const r = await api<Opportunity>(path.startsWith("/") ? path : `/api/opportunities/${o.id}/${path}`, { method: "POST", body: withOpp(o.id, (body ?? {}) as object, cur.current) });
       setO(r); if (okMsg) toast(okMsg); return r;
     } catch (e) { toast((e as Error).message, "err"); return null; } finally { setBusy(""); }
   }, [flush, o.id, toast]);

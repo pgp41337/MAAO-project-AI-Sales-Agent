@@ -6,12 +6,18 @@ import { Empty, Modal, Spinner, api, useToast } from "./ui";
 import { productById } from "@/lib/kb";
 import { STATUS_LABEL, type Status } from "@/lib/types";
 import { cx, fmtDate } from "@/lib/util";
+import { allLocal, delLocal, putLocal, withOpp } from "@/lib/localStore";
+import { toRow } from "@/lib/rows";
+import type { Opportunity } from "@/lib/types";
 
 export type OppRow = { id: string; name: string; company: string; mode: string; status: Status; starred: boolean; createdAt: string; updatedAt: string; industry?: string; provenance?: string; products: string[]; emails: { personaId: string; subject: string; sent: boolean; draft: boolean; role?: string }[]; approvedFits: number; hasDeck: boolean };
 
 export function useOpps() {
   const [rows, setRows] = useState<OppRow[] | null>(null); const [err, setErr] = useState("");
-  const load = () => api<OppRow[]>("/api/opportunities").then(setRows).catch((e) => setErr(e.message));
+  const load = () => api<OppRow[]>("/api/opportunities").then((server) => {
+    const m = new Map<string, OppRow>(); [...allLocal().map(toRow), ...server].forEach((r) => { const p = m.get(r.id); if (!p || p.updatedAt < r.updatedAt) m.set(r.id, r); });
+    setRows([...m.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+  }).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
   return { rows, err, reload: load, setRows };
 }
@@ -22,7 +28,7 @@ export function OppList({ starredOnly }: { starredOnly?: boolean }) {
   const [ren, setRen] = useState<OppRow | null>(null); const [del, setDel] = useState<OppRow | null>(null); const [busy, setBusy] = useState("");
   const list = useMemo(() => (rows || []).filter((r) => (!starredOnly || r.starred) && (st === "all" || r.status === st) && r.name.toLowerCase().includes(q.toLowerCase())
     && (since === "all" || Date.now() - +new Date(r.updatedAt) < Number(since) * 864e5)), [rows, q, st, since, starredOnly]);
-  const patch = async (id: string, patch: object, msg: string) => { setBusy(id); try { await api(`/api/opportunities/${id}`, { method: "PATCH", body: { patch } }); toast(msg); reload(); } catch (e) { toast((e as Error).message, "err"); } finally { setBusy(""); } };
+  const patch = async (id: string, patch: object, msg: string) => { setBusy(id); try { putLocal(await api<Opportunity>(`/api/opportunities/${id}`, { method: "PATCH", body: withOpp(id, { patch }) })); toast(msg); reload(); } catch (e) { toast((e as Error).message, "err"); } finally { setBusy(""); } };
   if (err) return <Empty title="Could not load opportunities" text={err} />;
   if (!rows) return <div className="flex justify-center py-16"><Spinner className="h-6 w-6 text-accent" /></div>;
   return (
@@ -46,7 +52,7 @@ export function OppList({ starredOnly }: { starredOnly?: boolean }) {
               <span className="w-24 text-right text-xs text-ink-muted">{fmtDate(r.updatedAt)}</span>
               <div className="flex gap-1">
                 <button className="rounded-lg p-1.5 hover:bg-white" title="Rename" onClick={() => setRen({ ...r })}><Pencil className="h-4 w-4" /></button>
-                <button className="rounded-lg p-1.5 hover:bg-white" title="Duplicate" disabled={busy === r.id} onClick={async () => { setBusy(r.id); try { await api(`/api/opportunities/${r.id}`, { method: "POST" }); toast("Duplicated"); reload(); } catch (e) { toast((e as Error).message, "err"); } finally { setBusy(""); } }}><Copy className="h-4 w-4" /></button>
+                <button className="rounded-lg p-1.5 hover:bg-white" title="Duplicate" disabled={busy === r.id} onClick={async () => { setBusy(r.id); try { putLocal(await api<Opportunity>(`/api/opportunities/${r.id}`, { method: "POST", body: withOpp(r.id, {}) })); toast("Duplicated"); reload(); } catch (e) { toast((e as Error).message, "err"); } finally { setBusy(""); } }}><Copy className="h-4 w-4" /></button>
                 <button className="rounded-lg p-1.5 text-rose-600 hover:bg-white" title="Delete" onClick={() => setDel(r)}><Trash2 className="h-4 w-4" /></button>
               </div>
             </div>))}
@@ -54,7 +60,7 @@ export function OppList({ starredOnly }: { starredOnly?: boolean }) {
       <Modal open={!!ren} onClose={() => setRen(null)} title="Rename opportunity" footer={<><button className="btn-ghost" onClick={() => setRen(null)}>Cancel</button><button className="btn-primary" onClick={() => { patch(ren!.id, { name: ren!.name }, "Renamed"); setRen(null); }}>Save</button></>}>
         <input className="input" value={ren?.name || ""} onChange={(e) => setRen((r) => r && { ...r, name: e.target.value })} autoFocus />
       </Modal>
-      <Modal open={!!del} onClose={() => setDel(null)} title="Delete opportunity?" footer={<><button className="btn-ghost" onClick={() => setDel(null)}>Cancel</button><button className="btn bg-rose-600 text-white hover:bg-rose-700" onClick={async () => { try { await api(`/api/opportunities/${del!.id}`, { method: "DELETE" }); toast("Deleted"); reload(); } catch (e) { toast((e as Error).message, "err"); } setDel(null); }}>Delete permanently</button></>}>
+      <Modal open={!!del} onClose={() => setDel(null)} title="Delete opportunity?" footer={<><button className="btn-ghost" onClick={() => setDel(null)}>Cancel</button><button className="btn bg-rose-600 text-white hover:bg-rose-700" onClick={async () => { try { await api(`/api/opportunities/${del!.id}`, { method: "DELETE" }); delLocal(del!.id); toast("Deleted"); reload(); } catch (e) { toast((e as Error).message, "err"); } setDel(null); }}>Delete permanently</button></>}>
         <p className="text-sm">“{del?.name}” and all its research, drafts and approvals will be permanently deleted.</p>
       </Modal>
     </div>

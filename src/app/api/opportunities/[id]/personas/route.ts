@@ -4,9 +4,10 @@ import { saveOpp } from "@/lib/store";
 import { runPersonas } from "@/lib/agents/content";
 
 export const maxDuration = 120;
-export async function POST(_: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, { params }: { params: { id: string } }) {
   const ks = killSwitch(); if (ks) return ks;
-  const r = await loadOwned(params.id); if (r instanceof NextResponse) return r;
+  const body = await req.json().catch(() => ({}));
+  const r = await loadOwned(params.id, body.__opp); if (r instanceof NextResponse) return r;
   const o = r.opp;
   if (!o.gate1.approved) return fail("Approve products (Gate 1) before discovering personas.");
   try {

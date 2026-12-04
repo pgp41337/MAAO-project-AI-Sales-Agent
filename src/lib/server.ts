@@ -3,7 +3,7 @@ import { getUser, type AppUser } from "./auth";
 import { getOpp } from "./store";
 import type { Opportunity, Status } from "./types";
 import { now } from "./util";
-import { env } from "./env";
+import { env, hasSupabase } from "./env";
 
 export const json = (d: unknown, status = 200) => NextResponse.json(d, { status });
 export const fail = (msg: string, status = 400) => NextResponse.json({ error: msg }, { status });
@@ -12,10 +12,13 @@ export async function requireUser(): Promise<AppUser | NextResponse> {
   const u = await getUser();
   return u ?? fail("Not signed in", 401);
 }
-export async function loadOwned(id: string): Promise<{ user: AppUser; opp: Opportunity } | NextResponse> {
+export async function loadOwned(id: string, fallback?: unknown): Promise<{ user: AppUser; opp: Opportunity } | NextResponse> {
   const user = await requireUser();
   if (user instanceof NextResponse) return user;
-  const opp = await getOpp(user.id, id);
+  let opp = await getOpp(user.id, id);
+  // Demo mode only: a stateless instance may not have the file; trust the signed-in user's own browser copy.
+  const f = fallback as Opportunity | undefined;
+  if (!opp && !hasSupabase() && f && typeof f === "object" && f.id === id && f.userId === user.id && Array.isArray(f.fits)) opp = f;
   return opp ? { user, opp } : fail("Opportunity not found", 404);
 }
 export const killSwitch = () => (env.disabled ? fail("Agent runs are disabled by the administrator (kill switch).", 503) : null);

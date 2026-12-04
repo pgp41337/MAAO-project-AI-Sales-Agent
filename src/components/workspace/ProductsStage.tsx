@@ -7,6 +7,7 @@ import { PRODUCTS, DOMAINS, caseById, casesForProduct, productById, bestCase } f
 import { csvProducts, pdfRecommendations } from "@/lib/exports";
 import type { Confidence, Fit, Opportunity } from "@/lib/types";
 import { cx, uid } from "@/lib/util";
+import { withOpp } from "@/lib/localStore";
 
 export function ProductsStage() {
   const { o, update, act, busy, go } = useWs(); const toast = useToast();
@@ -39,7 +40,7 @@ export function ProductsStage() {
       <div className="grid gap-4 xl:grid-cols-2">
         {list.map((f) => <FitCard key={f.id} f={f} o={o} setFit={setFit} onConf={(to) => setConfEdit({ fit: f, to, reason: "" })}
           onRemove={() => update((x) => { x.fits = x.fits.filter((y) => y.id !== f.id); return x; }, { type: "edit", detail: `Removed ${productById(f.productId)?.name}` })}
-          onRate={async (rating, comment) => { try { await api("/api/feedback", { body: { opportunityId: o.id, productId: f.productId, rating, comment } }); setFit(f.id, (y) => { y.rating = rating; y.feedback = comment; }); toast("Feedback saved"); } catch (e) { toast((e as Error).message, "err"); } }} />)}
+          onRate={async (rating, comment) => { try { await api("/api/feedback", { body: withOpp(o.id, { opportunityId: o.id, productId: f.productId, rating, comment }, o) }); setFit(f.id, (y) => { y.rating = rating; y.feedback = comment; }); toast("Feedback saved"); } catch (e) { toast((e as Error).message, "err"); } }} />)}
       </div>
 
       <div className="glass-strong sticky bottom-3 flex flex-wrap items-center gap-3 p-4">

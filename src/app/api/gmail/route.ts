@@ -13,9 +13,10 @@ function mime(to: string, subject: string, body: string) {
 }
 
 export async function POST(req: Request) {
-  const p = B.safeParse(await req.json().catch(() => ({})));
+  const raw = await req.json().catch(() => ({}));
+  const p = B.safeParse(raw);
   if (!p.success) return fail("Enter a valid recipient email address.");
-  const r = await loadOwned(p.data.opportunityId); if (r instanceof NextResponse) return r;
+  const r = await loadOwned(p.data.opportunityId, raw.__opp); if (r instanceof NextResponse) return r;
   const o = r.opp; const email = o.emails[p.data.personaId];
   if (!email) return fail("No email draft for this persona.");
   if (!o.gate2.approved) return fail("Approve outreach (Gate 2) before creating Gmail drafts or sending.");
