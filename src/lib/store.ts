@@ -6,7 +6,8 @@ import type { Opportunity } from "./types";
 
 // Persistence layer. Supabase/Postgres (with RLS) when configured; otherwise a local JSON file
 // for the documented demo fallback. Every call is scoped by userId.
-const FILE = path.join(process.cwd(), ".data", "db.json");
+// On Vercel only /tmp is writable (ephemeral) — fine for demo mode; use Supabase for real persistence.
+const FILE = process.env.VERCEL ? "/tmp/pitchpilot/db.json" : path.join(process.cwd(), ".data", "db.json");
 type LocalDB = { opportunities: Opportunity[]; feedback: Record<string, unknown>[] };
 
 async function readLocal(): Promise<LocalDB> {

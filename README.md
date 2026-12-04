@@ -45,6 +45,12 @@ Supabase Postgres (RLS)  ·  or local JSON file store in demo mode
 ### Knowledge base
 `src/lib/kb.ts` — 17 product cards (13 Ansys, 4 Synopsys EDA; name, portfolio, description, domains, what it solves, industries, buyer roles, source URL) and 16 **public** customer case studies/press releases (customer, industry, challenge, products, documented outcome, source URL), plus a challenge→domain→product map. Case studies were summarised from the linked pages on 4 Dec 2026; no case study is invented. Extend by adding entries — the UI, retrieval and guardrails pick them up automatically.
 
+## One-click deploy
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/pgp41337/MAAO-project-AI-Sales-Agent)
+
+With no env vars it deploys in demo mode (data kept in the server's temporary storage and may reset). Add the Supabase and Anthropic keys for a persistent, live deployment.
+
 ## Quick start (local, zero keys)
 
 ```bash
